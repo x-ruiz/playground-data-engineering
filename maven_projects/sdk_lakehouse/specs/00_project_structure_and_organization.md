@@ -7,7 +7,7 @@
 | **Component** | `sdk.lakehouse` (Multi-Module Maven Reactor) |
 | **Stack** | Java 17 · Maven Multi-Module · JUnit 5 · ServiceLoader SPI |
 | **Archetype / Tier** | Software Library Contract (Architecture & Structural Governance) · Mini-Spec (`12 REQs`, `8 TCs`) |
-| **Downstream** | [Spec 01](./01_lakehouse_core_contracts.md), [Spec 02](./02_iceberg_catalog_adapter.md), [Spec 03](./03_iceberg_gcp_biglake_plugin.md) |
+| **Downstream** | [Spec 01](./01_lakehouse_core_domain_models.md), [Spec 02](./02_lakehouse_core_managers_and_yaml.md), [Spec 03](./03_iceberg_core_adapter_and_spi.md), [Spec 04](./04_iceberg_aws_plugin.md), [Spec 05](./05_iceberg_gcp_biglake_plugin.md) |
 
 ---
 
@@ -87,12 +87,12 @@ flowchart TB
 - Organize `lakehouse-core` into `.model`, `.manager`, and `.exception` with package-private parser encapsulation and strict intra-core layering.
 - Establish default flat package layout and subsystem-growth criteria for engine adapter modules (`lakehouse-<engine>`).
 - Standardize Java class visibility, naming conventions, Protobuf/resource placement, and mirrored test-package rules.
-- Mandate synchronous updates to affected module specs (starting with `01_lakehouse_core_contracts.md`) whenever packages are restructured.
+- Mandate synchronous updates to affected specs in root `specs/` whenever packages are restructured.
 
 ### Out of Scope (Non-Goals)
 - **No JPMS (`module-info.java`) modularization:** Artifacts remain standard Java 17 classpath JARs.
 - **No new engine modules or `lakehouse-iceberg` features:** Scaffolding `lakehouse-delta`, `lakehouse-biglake`, or Iceberg managers belongs to follow-up specs.
-- **No behavioral contract changes:** Domain validation, idempotency, exception semantics, and parser behavior remain owned by module feature specs (such as Spec 01).
+- **No behavioral contract changes:** Domain validation, idempotency, exception semantics, and parser behavior remain owned by feature specs (`specs/01_*.md` onward).
 - **No automated architecture-lint plugins yet:** Adding ArchUnit, Checkstyle, or Spotless to Maven is deferred to a future quality-gates spec.
 - **No changes to local dev infrastructure:** `docker-compose.yaml`, `Makefile`, `notebooks/`, and `warehouse/` remain untouched.
 
@@ -107,7 +107,7 @@ Exact folder layouts, module matrices, and naming conventions live once in **Sec
 | ID | What | Why | How |
 | :--- | :--- | :--- | :--- |
 | `REQ-01` | Three-tier Maven reactor layout | Isolates core contracts from engines and prevents cross-cloud SDK bloat in runtime JARs | One pure `lakehouse-core`, cloud-agnostic `lakehouse-<engine>` adapters, and `ServiceLoader`-discovered `lakehouse-<engine>-<cloud>` plugins (§4.2) |
-| `REQ-02` | Centralized specs and plans placement | Gives engineers a single predictable index for architecture specs, feature specs, and plans | All specs live in root `specs/NN_<snake_case>.md` (`00_`, `01_`, `02_`, ...); plans live in root `plans/NN_<snake_case>.md` |
+| `REQ-02` | Centralized specs and plans placement | Gives engineers a single predictable index for architecture specs, feature specs, and plans | All specs live in root `specs/NN_<snake_case>.md` (`00_` for structure, followed by focused feature specs `01_`–`05_`); plans live in root `plans/NN_<snake_case>.md` |
 
 ### `lakehouse-core` Package Organization
 
@@ -127,7 +127,7 @@ Exact folder layouts, module matrices, and naming conventions live once in **Sec
 | `REQ-09` | Flat-first engine adapter layout | Avoids premature over-packaging while allowing clean extraction as subsystems grow | Keep engine classes flat under `...lakehouse.<engine>` by default; introduce a subpackage (e.g., `.catalog`, `.auth`) only at 3+ related classes or an explicit boundary |
 | `REQ-10` | Minimal public API surface | Prevents external callers from coupling to internal mappers, parsers, or DTOs | Default internal parsers, mappers, and DTOs to package-private or `private` nested types; make only deliberate SDK entry points `public` |
 | `REQ-11` | Uniform resources, proto & test mirroring | Enables direct unit testing of package-private helpers without widening production visibility | Place `.proto` under `lakehouse-core/src/main/proto/`, configs in `src/main/resources/`, fixtures in `src/test/resources/`, and mirror production packages for `*Test` (`*IT` for integration) |
-| `REQ-12` | Synchronous spec updates on refactor | Prevents documentation drift between specs and actual Java package paths | Update affected specs (starting with `01_lakehouse_core_contracts.md`) in the same change whenever packages move |
+| `REQ-12` | Synchronous spec updates on refactor | Prevents documentation drift between specs and actual Java package paths | Update affected specs under root `specs/` in the same change whenever packages move |
 
 ---
 
@@ -145,9 +145,11 @@ sdk_lakehouse/
 │   └── 01_<plan_name>.md                    # Sequential implementation plans
 ├── specs/
 │   ├── 00_project_structure_and_organization.md  # Cross-cutting architecture spec
-│   ├── 01_lakehouse_core_contracts.md            # Core module feature spec
-│   ├── 02_iceberg_catalog_adapter.md             # Iceberg adapter + AWS SPI plugin spec
-│   └── 03_iceberg_gcp_biglake_plugin.md          # GCP BigLake SPI plugin + Iceberg 1.10.1 spec
+│   ├── 01_lakehouse_core_domain_models.md        # Core immutable domain models & exceptions
+│   ├── 02_lakehouse_core_managers_and_yaml.md    # Template-Method managers & YAML parsing
+│   ├── 03_iceberg_core_adapter_and_spi.md        # Cloud-agnostic Iceberg adapter & catalog SPI
+│   ├── 04_iceberg_aws_plugin.md                  # AWS / MinIO SPI plugin module
+│   └── 05_iceberg_gcp_biglake_plugin.md          # GCP BigLake SPI plugin + Iceberg 1.10.1 upgrade
 ├── lakehouse-core/                          # Pure Java 17 engine-agnostic contracts
 │   ├── pom.xml
 │   └── src/
@@ -246,7 +248,7 @@ Base package: `x.ruiz.playground.data.engineering.lakehouse.<engine>`.
 - **Sealed hierarchy integrity:** Every `permits` member of `LakehouseModel` lives in `...core.model`; adding a subtype outside that package is rejected by Java 17 compilation.
 - **Zero serialization leakage:** Jackson (`@Json*`, `ObjectMapper`, `YAMLMapper`) and future Protobuf types appear exclusively inside package-private parser classes in `...core.manager`—never in `.model`, `.exception`, or `public`/`protected` manager signatures.
 - **Compile-time parser encapsulation:** `FileModelManager` and `YamlFileModelManager` stay package-private inside `...core.manager`, blocking external libraries and engine modules from importing YAML parsers directly.
-- **Accurate spec synchronization:** Architecture and feature specs stay aligned with actual Java packages and module directories in every refactor.
+- **Single source of truth for specs:** All cross-cutting (`00_*`) and feature (`01_*`+) specs reside in root `specs/` and stay aligned with actual Java packages and module directories in every refactor.
 - **Mirrored test packages:** Unit tests reside in the exact package of the production class under test so package-private helpers stay encapsulated yet directly testable.
 
 ### Failure Modes
@@ -259,7 +261,7 @@ Base package: `x.ruiz.playground.data.engineering.lakehouse.<engine>`.
 | `FileModelManager` or `YamlFileModelManager` declared `public` or leaked in public/protected signature | Visibility audit failure (`TC-005`) | Keep parsers package-private; expose only `Path`-based template methods |
 | Engine dependency added to `lakehouse-core/pom.xml` | POM audit failure (`TC-004`) | Move dependency into target `lakehouse-<engine>/pom.xml` |
 | Downstream module (`lakehouse-iceberg`) has stale imports after package refactor | Maven reactor compile failure (`TC-007`, `TC-008`) | Update downstream imports and pass full-reactor `mvn clean test` |
-| Dependent spec (`01_lakehouse_core_contracts.md`) documents stale package paths | Spec review drift failure (`TC-007`) | Update affected spec package tables in the same change |
+| Root `specs/*.md` documents stale package paths | Spec review drift failure (`TC-007`) | Update affected spec package tables in the same change |
 
 ---
 
@@ -267,11 +269,11 @@ Base package: `x.ruiz.playground.data.engineering.lakehouse.<engine>`.
 
 | Case | Scenario | Pass Condition |
 | :--- | :--- | :--- |
-| `TC-001` (`REQ-02`, `REQ-12`) | Spec & plan directory hierarchy | Root `specs/` contains `00_project_structure_and_organization.md` and sequential feature specs (`01_lakehouse_core_contracts.md`, etc.), and root `plans/` houses sequential implementation plans. |
+| `TC-001` (`REQ-02`, `REQ-12`) | Spec & plan directory hierarchy | Root `specs/` contains `00_project_structure_and_organization.md` and sequential feature specs (`01_*` through `05_*`), and root `plans/` houses sequential implementation plans. |
 | `TC-002` (`REQ-03`) | Zero root-package stragglers in `lakehouse-core` | Listing `.java` files under `lakehouse-core/src/main/java` shows zero files directly in `...lakehouse.core`; every production type lives in `.model`, `.manager`, or `.exception`. |
 | `TC-003` (`REQ-04`) | Sealed hierarchy co-location | `LakehouseModel`, `CatalogModel`, `NamespaceModel`, `TableModel`, `ColumnModel`, and `ColumnType` all reside in `...lakehouse.core.model` and compile cleanly on Java 17. |
 | `TC-004` (`REQ-01`, `REQ-08`) | Package & module dependency hygiene | `lakehouse-core/pom.xml` and sources contain zero Iceberg/Spark dependencies; `...core.model` and `...core.exception` never import `...core.manager`. |
 | `TC-005` (`REQ-05`–`07`, `REQ-10`) | Encapsulation & serialization isolation | `FileModelManager` and `YamlFileModelManager` (`final` with private DTO records) are package-private in `...core.manager`; zero Jackson imports or `@Json*` annotations exist in `.model`, `.exception`, `TableManager`, or `NamespaceManager`. |
 | `TC-006` (`REQ-11`) | Mirrored test packages | Every `*Test.java` class under `lakehouse-core/src/test/java` resides in the exact subpackage (`.model` or `.manager`) matching its production subject. |
-| `TC-007` (`REQ-09`, `REQ-12`) | Downstream & Spec 01 synchronization | `lakehouse-iceberg` compiles cleanly against the `...core.*` subpackages, and `01_lakehouse_core_contracts.md` documents the exact updated subpackage paths. |
+| `TC-007` (`REQ-09`, `REQ-12`) | Downstream & feature spec synchronization | Downstream modules compile cleanly against the `...core.*` subpackages, and feature specs in root `specs/` document the exact current package paths. |
 | `TC-008` (`REQ-01`, `REQ-11`) | Full multi-module reactor verification | Running `mvn clean test` at repository root compiles all modules on Java 17 and passes all unit tests with 0 failures and 0 errors. |
