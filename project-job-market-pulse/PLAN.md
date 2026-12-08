@@ -22,6 +22,8 @@
 | Shape of work | Remote / hybrid / on-site mix, seniority mix, company-size mix |
 | Macro context | How do postings track layoffs and broader labor-market indicators? |
 
+**Granularity: both, as a hierarchy.** The headline trend is all tech roles combined, which is statistically robust even from a small source set. Role families are a drill-down below it, and each family chart shows posting counts so thin data is visible instead of hidden. Whether per-family insight is reliable is an empirical question, so Phase 0 measures daily posting volume per family and sets a minimum-volume threshold below which a family is shown only as part of the combined view. Data platform is the likeliest to fall under it, since few titles say so explicitly.
+
 The four target **role families** (software, platform, data, data platform) are a classification we own. They are not a field any source provides. This is the central modelling problem (see §6).
 
 ---
